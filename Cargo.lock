@@ -1048,6 +1048,7 @@ dependencies = [
  "libc",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.24",
  "tokio",
  "tracing",
  "vpnproxy-adapters",
