@@ -1,0 +1,77 @@
+schema_version = 1
+
+[daemon]
+socket_path = "/run/user/1000/vpnproxy.sock"
+log_level = "info"
+state_db = "~/.local/share/vpnproxy/state.sqlite"
+auto_cleanup_orphans = true
+
+[router]
+engine = "sing-box"
+mixed_listen = "127.0.0.1:1080"
+pac_http_listen = "127.0.0.1:1089"
+control_api = "127.0.0.1:9090"
+default_outbound = "direct"
+
+[security]
+require_proxy_auth = false
+secret_backend = "keyring" # "keyring" | "pass" | "env"
+allowed_bind_cidrs = ["127.0.0.1/32", "::1/128"]
+container_runtime = "auto" # "auto" (rootless podman first) | "podman" | "docker"
+
+[agent_mcp]
+enabled = true
+transport = "stdio"
+read_only_default = true
+allow_auto_connect = ["home-wg", "mesh-nb"]
+require_approval_for = ["connect:work-forti", "add_rule", "export_config"]
+redact_patterns = ["password", "token", "otp", "private_key", "cookie"]
+
+[[profiles]]
+id = "work-forti"
+type = "openfortivpn" # "wireguard" | "netbird" | "openvpn" | "openfortivpn" (alias: "fortinet")
+isolation = "container" # "userspace" | "container" | "netns"
+dedicated_socks_port = 1082
+auto_start = false
+
+[profiles.auth]
+host = "vpn.corp.example:443"
+username = "user@corp.example"
+password_ref = "keyring://vpnproxy/work-forti"
+otp_mode = "prompt" # "none" | "prompt" | "totp_keyring" | "saml_browser"
+
+[profiles.healthcheck]
+url = "http://10.10.0.5/health"
+interval_sec = 30
+timeout_sec = 5
+auto_restart = true
+
+[[profiles]]
+id = "home-wg"
+type = "wireguard"
+isolation = "userspace"
+config_path = "~/.config/vpnproxy/wg/home.conf"
+dedicated_socks_port = 1083
+
+[[profiles]]
+id = "mesh-nb"
+type = "netbird"
+isolation = "userspace"
+dedicated_socks_port = 1084
+
+[profiles.env]
+NB_USE_NETSTACK_MODE = "true"
+NB_SOCKS5_LISTENER_ADDRESS = "127.0.0.1"
+NB_SOCKS5_LISTENER_PORT = "1084"
+
+[[routes]]
+priority = 10
+match_domains = ["*.corp.internal", "gitlab.corp.example"]
+match_cidrs = ["10.10.0.0/16"]
+target_profile = "work-forti"
+dns_strategy = "remote"
+
+[[routes]]
+priority = 20
+match_cidrs = ["100.64.0.0/10"]
+target_profile = "mesh-nb"

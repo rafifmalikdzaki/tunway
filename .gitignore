@@ -1,0 +1,15 @@
+/target
+**/*.rs.bk
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sock
+.env
+.env.*
+.taste-skill/
+
+# Frontend / Tauri
+apps/gui/node_modules/
+apps/gui/dist/
+apps/gui/src-tauri/target/
+apps/gui/src-tauri/gen/
