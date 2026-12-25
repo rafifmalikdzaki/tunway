@@ -2,20 +2,25 @@ mod client;
 mod doctor;
 mod exec;
 mod init;
+mod nc;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Result;
+use chrono::Utc;
 use clap::{Parser, Subcommand, ValueEnum};
 use tracing_subscriber::EnvFilter;
 use tunway_core::config::{Config, default_config_path};
-use tunway_core::ipc::ProfileSnapshot;
+use tunway_core::ipc::{ProfileSnapshot, RoutesPayload};
+use tunway_core::route::{explain_route, sorted_static_routes};
+use tunway_router::pac::render_pac_script;
 
 use crate::client::IpcClient;
 use crate::doctor::run_doctor;
 use crate::exec::{ShellFlavor, format_shell_exports, run_exec};
 use crate::init::run_init;
+use crate::nc::run_nc;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -121,6 +126,61 @@ enum Commands {
         /// Command and arguments to execute (after --)
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+    /// SSH ProxyCommand helper that tunnels TCP over a profile's socks5h:// endpoint
+    Nc {
+        /// Profile ID to tunnel through (if omitted, resolves via route rules)
+        #[arg(short, long)]
+        profile: Option<String>,
+        /// Target hostname or IP address (%h in SSH ProxyCommand)
+        host: String,
+        /// Target TCP port (%p in SSH ProxyCommand)
+        port: u16,
+    },
+    /// Show which route and tunnel profile will handle a domain, URL, or IP
+    Explain {
+        /// Domain, URL, host:port, or IP address to test
+        target: String,
+        /// Output machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// List static routes, active temporary routes, and the local PAC URL
+    Routes {
+        /// Output machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add or remove temporary TTL-capped routing overrides (max 60 minutes)
+    Route {
+        #[command(subcommand)]
+        action: RouteCommands,
+    },
+    /// Print the generated proxy.pac script or its local HTTP URL
+    Pac {
+        /// Print only the local proxy.pac URL
+        #[arg(long)]
+        url: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RouteCommands {
+    /// Add a temporary route override (1..=60 minutes)
+    Add {
+        /// Domain (*.corp.internal), host, IP, or CIDR (10.10.0.0/16)
+        match_expr: String,
+        /// Target profile ID from config.toml
+        target_profile: String,
+        /// Expiry in minutes (1..=60)
+        #[arg(long, default_value_t = 30)]
+        ttl: u16,
+    },
+    /// Remove an active temporary route by rule ID
+    #[command(alias = "remove")]
+    Rm {
+        /// Rule ID from `tunway routes`
+        rule_id: String,
     },
 }
 
@@ -296,6 +356,101 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             let code = run_exec(&client, &profile, &command).await?;
             Ok(ExitCode::from(code as u8))
         }
+        Commands::Nc {
+            profile,
+            host,
+            port,
+        } => {
+            let client = IpcClient::from_config_or_default(cli.config.as_deref());
+            run_nc(&client, profile.as_deref(), &host, port).await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Explain { target, json } => {
+            let client = IpcClient::from_config_or_default(cli.config.as_deref());
+            let explanation = match client.explain_route(&target).await {
+                Ok(exp) => exp,
+                Err(_) => {
+                    let cfg = load_config_with_hint(&cfg_path)?;
+                    explain_route(&cfg, &[], &target)
+                }
+            };
+            if json {
+                println!("{}", serde_json::to_string_pretty(&explanation)?);
+            } else {
+                let proxy = explanation.proxy_url.as_deref().unwrap_or("direct");
+                println!(
+                    "{} -> {} ({}, proxy: {})",
+                    explanation.normalized_target,
+                    explanation.target_profile,
+                    explanation.source,
+                    proxy
+                );
+                println!("  {}", explanation.reason);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Routes { json } => {
+            let client = IpcClient::from_config_or_default(cli.config.as_deref());
+            let payload = match client.list_routes().await {
+                Ok(routes) => routes,
+                Err(_) => {
+                    let cfg = load_config_with_hint(&cfg_path)?;
+                    RoutesPayload {
+                        default_outbound: cfg.router.default_outbound.clone(),
+                        pac_url: format!("http://{}/proxy.pac", cfg.router.pac_http_listen),
+                        static_routes: sorted_static_routes(&cfg).into_iter().cloned().collect(),
+                        ephemeral_rules: Vec::new(),
+                    }
+                }
+            };
+            if json {
+                println!("{}", serde_json::to_string_pretty(&payload)?);
+            } else {
+                print_routes_table(&payload);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Route { action } => {
+            let client = IpcClient::from_config_or_default(cli.config.as_deref());
+            match action {
+                RouteCommands::Add {
+                    match_expr,
+                    target_profile,
+                    ttl,
+                } => {
+                    let rule = client
+                        .add_ephemeral_rule(&match_expr, &target_profile, ttl)
+                        .await?;
+                    println!(
+                        "Added temporary route {} ({} -> {}, expires {})",
+                        rule.rule_id,
+                        rule.match_expr,
+                        rule.target_profile,
+                        rule.expires_at.format("%H:%M:%S UTC")
+                    );
+                }
+                RouteCommands::Rm { rule_id } => {
+                    let removed = client.remove_ephemeral_rule(&rule_id).await?;
+                    println!("Removed temporary route {removed}");
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Pac { url } => {
+            let cfg = load_config_with_hint(&cfg_path)?;
+            if url {
+                println!("http://{}/proxy.pac", cfg.router.pac_http_listen);
+            } else {
+                let client = IpcClient::from_config_or_default(cli.config.as_deref());
+                let ephemeral = client
+                    .list_routes()
+                    .await
+                    .map(|r| r.ephemeral_rules)
+                    .unwrap_or_default();
+                print!("{}", render_pac_script(&cfg, &ephemeral, Utc::now()));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 
@@ -345,5 +500,52 @@ fn print_profiles_table(profiles: &[ProfileSnapshot]) {
         if let Some(err) = &p.last_error {
             println!("  last error: {err}");
         }
+    }
+}
+
+fn print_routes_table(payload: &RoutesPayload) {
+    println!(
+        "Default outbound: {}  |  PAC URL: {}",
+        payload.default_outbound, payload.pac_url
+    );
+
+    if !payload.ephemeral_rules.is_empty() {
+        println!("\nTemporary routes (max 60 min):");
+        println!(
+            "{:<15} {:<28} {:<16} EXPIRES",
+            "RULE ID", "MATCH", "PROFILE"
+        );
+        for rule in &payload.ephemeral_rules {
+            println!(
+                "{:<15} {:<28} {:<16} {}",
+                rule.rule_id,
+                rule.match_expr,
+                rule.target_profile,
+                rule.expires_at.format("%H:%M:%S UTC")
+            );
+        }
+    }
+
+    if payload.static_routes.is_empty() {
+        println!("\nNo static routes configured.");
+        return;
+    }
+
+    println!("\nStatic routes:");
+    println!("{:<10} {:<16} {:<10} MATCH", "PRIORITY", "PROFILE", "DNS");
+    for route in &payload.static_routes {
+        let mut patterns = route.match_domains.clone();
+        patterns.extend(route.match_cidrs.clone());
+        let dns = match route.dns_strategy {
+            tunway_core::config::DnsStrategy::Remote => "remote",
+            tunway_core::config::DnsStrategy::Local => "local",
+        };
+        println!(
+            "{:<10} {:<16} {:<10} {}",
+            route.priority,
+            route.target_profile,
+            dns,
+            patterns.join(", ")
+        );
     }
 }

@@ -6,8 +6,11 @@ use tokio::net::UnixStream;
 use tunway_core::config::{Config, default_config_path, default_socket_path_string};
 use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
+    RouterStatusSnapshot, RoutesPayload,
 };
 use tunway_core::policy::Actor;
+use tunway_core::route::RouteExplanation;
+use tunway_core::state::EphemeralRuleRecord;
 
 pub struct IpcClient {
     socket_path: PathBuf,
@@ -127,6 +130,64 @@ impl IpcClient {
         {
             IpcResult::Logs(payload) => Ok(payload),
             _ => bail!("Unexpected daemon response for get_redacted_logs."),
+        }
+    }
+
+    pub async fn explain_route(&self, target: &str) -> Result<RouteExplanation> {
+        match self
+            .send(IpcMethod::ExplainRoute {
+                target: target.to_string(),
+            })
+            .await?
+        {
+            IpcResult::RouteExplanation(explanation) => Ok(explanation),
+            _ => bail!("Unexpected daemon response for explain_route."),
+        }
+    }
+
+    pub async fn list_routes(&self) -> Result<RoutesPayload> {
+        match self.send(IpcMethod::ListRoutes).await? {
+            IpcResult::Routes(payload) => Ok(payload),
+            _ => bail!("Unexpected daemon response for list_routes."),
+        }
+    }
+
+    pub async fn add_ephemeral_rule(
+        &self,
+        match_expr: &str,
+        target_profile: &str,
+        ttl_minutes: u16,
+    ) -> Result<EphemeralRuleRecord> {
+        match self
+            .send(IpcMethod::AddEphemeralRule {
+                match_expr: match_expr.to_string(),
+                target_profile: target_profile.to_string(),
+                ttl_minutes,
+            })
+            .await?
+        {
+            IpcResult::EphemeralRule(rule) => Ok(rule),
+            _ => bail!("Unexpected daemon response for add_ephemeral_rule."),
+        }
+    }
+
+    pub async fn remove_ephemeral_rule(&self, rule_id: &str) -> Result<String> {
+        match self
+            .send(IpcMethod::RemoveEphemeralRule {
+                rule_id: rule_id.to_string(),
+            })
+            .await?
+        {
+            IpcResult::RemovedRule { rule_id } => Ok(rule_id),
+            _ => bail!("Unexpected daemon response for remove_ephemeral_rule."),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub async fn router_status(&self) -> Result<RouterStatusSnapshot> {
+        match self.send(IpcMethod::RouterStatus).await? {
+            IpcResult::RouterStatus(status) => Ok(status),
+            _ => bail!("Unexpected daemon response for router_status."),
         }
     }
 }

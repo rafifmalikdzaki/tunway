@@ -963,6 +963,7 @@ name = "tunway-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
  "dirs",
  "libc",
@@ -975,6 +976,7 @@ dependencies = [
  "tunway-adapters",
  "tunway-core",
  "tunway-daemon",
+ "tunway-router",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
 clap.workspace = true
 dirs.workspace = true
 libc.workspace = true
@@ -22,6 +23,7 @@ tracing-subscriber.workspace = true
 tunway-adapters.workspace = true
 tunway-core.workspace = true
 tunway-daemon.workspace = true
+tunway-router.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
