@@ -4,6 +4,7 @@ mod exec;
 mod init;
 mod mcp;
 mod nc;
+mod tui;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -23,6 +24,7 @@ use crate::exec::{ShellFlavor, format_shell_exports, run_exec};
 use crate::init::run_init;
 use crate::mcp::run_mcp_stdio;
 use crate::nc::run_nc;
+use crate::tui::run_tui;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -169,6 +171,8 @@ enum Commands {
         #[command(subcommand)]
         action: McpCommands,
     },
+    /// Open the interactive terminal dashboard
+    Tui,
 }
 
 #[derive(Debug, Subcommand)]
@@ -475,6 +479,11 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 Ok(ExitCode::SUCCESS)
             }
         },
+        Commands::Tui => {
+            let ipc = IpcClient::from_config_or_default(cli.config.as_deref());
+            run_tui(&ipc).await?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 
