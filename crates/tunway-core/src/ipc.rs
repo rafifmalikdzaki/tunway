@@ -139,7 +139,7 @@ mod tests {
             7,
             404,
             "profile 'missing' not found",
-            Some("run `vpnproxy status` to see configured profiles".to_string()),
+            Some("run `tunway status` to see configured profiles".to_string()),
         );
         let resp_json = serde_json::to_string(&resp).unwrap();
         let resp_decoded: IpcResponse = serde_json::from_str(&resp_json).unwrap();

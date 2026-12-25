@@ -3456,6 +3456,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "tunway-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "dirs 5.0.1",
+ "ipnet",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "toml 0.8.23",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "tunway-gui"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "tunway-core",
+]
+
+[[package]]
 name = "typeid"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3548,37 +3579,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vpnproxy-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "dirs 5.0.1",
- "ipnet",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.24",
- "tokio",
- "toml 0.8.23",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "vpnproxy-gui"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tokio",
- "vpnproxy-core",
-]
 
 [[package]]
 name = "vswhom"

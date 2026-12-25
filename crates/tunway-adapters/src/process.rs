@@ -8,7 +8,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use uuid::Uuid;
 
-use vpnproxy_core::redactor::{LogRingBuffer, LogStream};
+use tunway_core::redactor::{LogRingBuffer, LogStream};
 
 /// A child process spawned in its own process group with redacted log capture.
 pub struct SupervisedChild {
@@ -210,16 +210,16 @@ fn runtime_base_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_RUNTIME_DIR")
         && !xdg.trim().is_empty()
     {
-        return PathBuf::from(xdg).join("vpnproxy-runtime");
+        return PathBuf::from(xdg).join("tunway-runtime");
     }
-    std::env::temp_dir().join("vpnproxy-runtime")
+    std::env::temp_dir().join("tunway-runtime")
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use vpnproxy_core::redactor::LogRedactor;
+    use tunway_core::redactor::LogRedactor;
 
     use super::*;
 

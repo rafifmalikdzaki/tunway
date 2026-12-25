@@ -7,20 +7,18 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 
-use vpnproxy_adapters::build_adapter;
-use vpnproxy_adapters::process::{is_process_alive, terminate_process_group};
-use vpnproxy_core::adapter::{
+use tunway_adapters::build_adapter;
+use tunway_adapters::process::{is_process_alive, terminate_process_group};
+use tunway_core::adapter::{
     AdapterError, AdapterHandle, StartContext, TunnelAdapter, TunnelStatus,
 };
-use vpnproxy_core::config::{Config, ProfileConfig};
-use vpnproxy_core::ipc::{
+use tunway_core::config::{Config, ProfileConfig};
+use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
 };
-use vpnproxy_core::policy::{Actor, PolicyDecision, PolicyEngine, PolicyError};
-use vpnproxy_core::redactor::{LogRedactor, LogRingBuffer, LogStream};
-use vpnproxy_core::state::{
-    ApprovalStatus, AuditEntry, StateError, StateStore, TunnelSessionRecord,
-};
+use tunway_core::policy::{Actor, PolicyDecision, PolicyEngine, PolicyError};
+use tunway_core::redactor::{LogRedactor, LogRingBuffer, LogStream};
+use tunway_core::state::{ApprovalStatus, AuditEntry, StateError, StateStore, TunnelSessionRecord};
 
 const DEFAULT_LOG_CAPACITY: usize = 500;
 const ORPHAN_REAP_GRACE: Duration = Duration::from_secs(1);
@@ -46,7 +44,7 @@ impl SupervisorError {
         match self {
             Self::UnknownProfile(_) => (
                 404,
-                Some("run `vpnproxy status` to view configured profiles".to_string()),
+                Some("run `tunway status` to view configured profiles".to_string()),
             ),
             Self::ApprovalRequired(_) => (
                 403,
@@ -62,20 +60,19 @@ impl SupervisorError {
             Self::Adapter(AdapterError::InvalidConfig { .. }) => (
                 400,
                 Some(
-                    "check the profile settings in config.toml and run `vpnproxy validate`"
+                    "check the profile settings in config.toml and run `tunway validate`"
                         .to_string(),
                 ),
             ),
             Self::Adapter(AdapterError::SpawnFailed { .. }) => (
                 500,
                 Some(
-                    "run `vpnproxy doctor` to verify required VPN binaries are installed"
-                        .to_string(),
+                    "run `tunway doctor` to verify required VPN binaries are installed".to_string(),
                 ),
             ),
             Self::Adapter(_) => (
                 500,
-                Some("inspect redacted logs with `vpnproxy logs <profile>`".to_string()),
+                Some("inspect redacted logs with `tunway logs <profile>`".to_string()),
             ),
             Self::State(_) => (500, None),
             Self::Policy(_) => (400, None),
@@ -112,7 +109,7 @@ impl TunnelSupervisor {
     pub fn new(
         config: Config,
         store: StateStore,
-    ) -> Result<Self, vpnproxy_core::redactor::RedactorError> {
+    ) -> Result<Self, tunway_core::redactor::RedactorError> {
         let mut adapters = HashMap::new();
         for profile in &config.profiles {
             adapters.insert(profile.id.clone(), build_adapter(profile));
@@ -124,7 +121,7 @@ impl TunnelSupervisor {
         config: Config,
         store: StateStore,
         mut adapters: HashMap<String, Arc<dyn TunnelAdapter>>,
-    ) -> Result<Self, vpnproxy_core::redactor::RedactorError> {
+    ) -> Result<Self, tunway_core::redactor::RedactorError> {
         let redactor = Arc::new(LogRedactor::from_patterns(
             &config.agent_mcp.redact_patterns,
         )?);
@@ -591,8 +588,8 @@ fn snapshot_from_managed(managed: &ManagedProfile) -> ProfileSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vpnproxy_core::config::ProfileType;
-    use vpnproxy_core::mock_adapter::{MockAdapter, MockEvent};
+    use tunway_core::config::ProfileType;
+    use tunway_core::mock_adapter::{MockAdapter, MockEvent};
 
     const EXAMPLE_CONFIG: &str = include_str!("../../../configs/config.example.toml");
 

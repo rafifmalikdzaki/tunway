@@ -172,7 +172,7 @@ export default function App() {
               Daemon PID {state.daemon.pid} · Localhost only (127.0.0.1) · Socket 0600
             </>
           ) : (
-            <>Daemon is not running. Start it with <code>vpnproxy daemon</code>.</>
+            <>Daemon is not running. Start it with <code>tunway daemon</code>.</>
           )}
         </p>
       </header>
@@ -245,7 +245,7 @@ export default function App() {
           <div className="empty-state">
             <p>
               {profiles.length === 0
-                ? "No profiles are configured yet. Create a starter config with vpnproxy init."
+                ? "No profiles are configured yet. Create a starter config with tunway init."
                 : `No ${filter} tunnels right now (${profiles.length} configured in total).`}
             </p>
             {filter !== "all" && (
@@ -380,7 +380,7 @@ export default function App() {
               </pre>
               <p className="panel-note">
                 One-shot wrapper:{" "}
-                <code>vpnproxy run {selectedProfile.id} -- curl https://internal.corp</code>
+                <code>tunway run {selectedProfile.id} -- curl https://internal.corp</code>
               </p>
             </div>
 

@@ -1,18 +1,18 @@
-# vpnproxy Engineering & Architecture Guide
+# tunway Engineering & Architecture Guide
 
-`vpnproxy` is an unprivileged local micro-SD-WAN and unified VPN-to-proxy orchestrator wrapping WireGuard, NetBird, OpenVPN, and Fortinet (`openfortivpn`) behind a single local control plane without mutating host routing tables.
+`tunway` is an unprivileged local micro-SD-WAN and unified VPN-to-proxy orchestrator wrapping WireGuard, NetBird, OpenVPN, and Fortinet (`openfortivpn`) behind a single local control plane without mutating host routing tables.
 
 ## Architecture Boundaries
 
 The system is strictly decoupled into three layers across four workspace crates (plus the Tauri v2 desktop client in `apps/gui`):
 
-1. **`crates/vpnproxy-core`** — Pure domain contracts, `config.toml` parser & validator, `SecretValue`, `LogRedactor`, `TunnelAdapter` trait, `MockAdapter`, `PolicyEngine`, SQLite `StateStore`, and IPC JSON-RPC protocol types.
+1. **`crates/tunway-core`** — Pure domain contracts, `config.toml` parser & validator, `SecretValue`, `LogRedactor`, `TunnelAdapter` trait, `MockAdapter`, `PolicyEngine`, SQLite `StateStore`, and IPC JSON-RPC protocol types.
    - MUST NOT spawn external VPN binaries or perform network I/O.
    - MUST remain 100% testable offline and rootless.
-2. **`crates/vpnproxy-adapters`** — Concrete `TunnelAdapter` backends (`wireproxy`, and in later slices containerized `openvpn`/`openfortivpn` and `netbird` netstack) plus Linux process supervision helpers (`setpgid`, `PR_SET_PDEATHSIG`, `/proc/<pid>/stat` start ticks, ephemeral `0600` runtime files).
-3. **`crates/vpnproxy-daemon`** — 100% unprivileged control-plane daemon owning the `0600` Unix domain socket IPC server, tunnel supervisor, healthcheck loop, startup orphan reaper, and ephemeral-rule TTL sweeper.
-4. **`crates/vpnproxy-cli`** — Single `vpnproxy` binary (`init`, `doctor`, `validate`, `daemon`, `status`, `up`, `down`, `restart`, `env`, `logs`, `exec`/`run`, and later `nc`, `mcp serve`, `tui`).
-5. **`apps/gui`** — Tauri v2 desktop & system-tray thin client sharing `vpnproxy-core` IPC types over the `0600` Unix socket. Excluded from root Cargo workspace so headless `cargo test --workspace` never triggers WebKit builds; verify with `make gui-check`.
+2. **`crates/tunway-adapters`** — Concrete `TunnelAdapter` backends (`wireproxy`, and in later slices containerized `openvpn`/`openfortivpn` and `netbird` netstack) plus Linux process supervision helpers (`setpgid`, `PR_SET_PDEATHSIG`, `/proc/<pid>/stat` start ticks, ephemeral `0600` runtime files).
+3. **`crates/tunway-daemon`** — 100% unprivileged control-plane daemon owning the `0600` Unix domain socket IPC server, tunnel supervisor, healthcheck loop, startup orphan reaper, and ephemeral-rule TTL sweeper.
+4. **`crates/tunway-cli`** — Single `tunway` binary (`init`, `doctor`, `validate`, `daemon`, `status`, `up`, `down`, `restart`, `env`, `logs`, `exec`/`run`, and later `nc`, `mcp serve`, `tui`).
+5. **`apps/gui`** — Tauri v2 desktop & system-tray thin client sharing `tunway-core` IPC types over the `0600` Unix socket. Excluded from root Cargo workspace so headless `cargo test --workspace` never triggers WebKit builds; verify with `make gui-check`.
 
 ## Contract-First Rules
 
@@ -29,7 +29,7 @@ The system is strictly decoupled into three layers across four workspace crates 
    - Store passwords only as secret references (`keyring://`, `pass://`, `env://`) in `config.toml`; reject inline plaintext values.
    - Wrap runtime secrets in `SecretValue` (`ZeroizeOnDrop`, redacted `Debug`/`Display`) and scrub all adapter stdout/stderr through `LogRedactor` before storing in memory, writing to disk, or returning over IPC/MCP.
 4. **DNS Leak Prevention**: All proxy helper commands (`exec`, `run`, `env`, `nc`) MUST emit `socks5h://` (remote DNS resolution), never `socks5://`.
-5. **Orphan Cleanup ("Ghost VPNs")**: Spawn child processes with `setpgid(0, 0)` and `PR_SET_PDEATHSIG(SIGTERM)` on Linux, tag containers with `vpnproxy.managed=true`, persist PIDs/start-ticks in SQLite `tunnel_sessions`, and reap verified orphans on daemon startup.
+5. **Orphan Cleanup ("Ghost VPNs")**: Spawn child processes with `setpgid(0, 0)` and `PR_SET_PDEATHSIG(SIGTERM)` on Linux, tag containers with `tunway.managed=true`, persist PIDs/start-ticks in SQLite `tunnel_sessions`, and reap verified orphans on daemon startup.
 6. **Protocol Quirks**:
    - **NetBird netstack**: Always use `RestartPolicy::FullProcessRestart` (kill and respawn child process on recovery; never in-process down/up). Bind SOCKS5 strictly to `127.0.0.1`.
    - **FortiVPN (`openfortivpn`)**: Support interactive OTP/TOTP/SAML auth callbacks before transitioning a tunnel to `Healthy`.

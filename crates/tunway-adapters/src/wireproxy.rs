@@ -9,12 +9,12 @@ use tokio::process::Command;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use vpnproxy_core::adapter::{
+use tunway_core::adapter::{
     AdapterError, AdapterHandle, HealthReport, ProxyEndpoint, RestartPolicy, RuntimeId,
     StartContext, TunnelAdapter, TunnelStatus,
 };
-use vpnproxy_core::config::ProfileType;
-use vpnproxy_core::redactor::LogStream;
+use tunway_core::config::ProfileType;
+use tunway_core::redactor::LogStream;
 
 use crate::process::{EphemeralRuntimeFile, SupervisedChild, spawn_supervised_command};
 
@@ -110,7 +110,7 @@ impl TunnelAdapter for WireproxyAdapter {
                 AdapterError::SpawnFailed {
                     binary: self.binary.clone(),
                     detail: format!(
-                        "{err} (install wireproxy or verify it is on PATH with `vpnproxy doctor`)"
+                        "{err} (install wireproxy or verify it is on PATH with `tunway doctor`)"
                     ),
                 }
             })?;
@@ -122,7 +122,7 @@ impl TunnelAdapter for WireproxyAdapter {
             if !supervised.is_running() {
                 return Err(AdapterError::NotReady {
                     profile_id: self.profile_id.clone(),
-                    detail: "wireproxy exited before opening the local SOCKS5 port; inspect logs with `vpnproxy logs`"
+                    detail: "wireproxy exited before opening the local SOCKS5 port; inspect logs with `tunway logs`"
                         .to_string(),
                 });
             }
@@ -247,18 +247,18 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use vpnproxy_core::config::{IsolationMode, ProfileConfig};
-    use vpnproxy_core::redactor::{LogRedactor, LogRingBuffer};
+    use tunway_core::config::{IsolationMode, ProfileConfig};
+    use tunway_core::redactor::{LogRedactor, LogRingBuffer};
 
     use super::*;
 
     #[test]
     fn renders_localhost_wireproxy_wrapper_config() {
         let rendered = render_wireproxy_config(
-            Path::new("/home/alice/.config/vpnproxy/wg/home.conf"),
+            Path::new("/home/alice/.config/tunway/wg/home.conf"),
             "127.0.0.1:1083".parse().unwrap(),
         );
-        assert!(rendered.contains("WGConfig = /home/alice/.config/vpnproxy/wg/home.conf"));
+        assert!(rendered.contains("WGConfig = /home/alice/.config/tunway/wg/home.conf"));
         assert!(rendered.contains("[Socks5]\nBindAddress = 127.0.0.1:1083"));
     }
 

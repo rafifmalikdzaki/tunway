@@ -711,7 +711,7 @@ pub fn expand_tilde(path: &str) -> PathBuf {
 pub fn default_config_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| expand_tilde("~/.config"))
-        .join("vpnproxy")
+        .join("tunway")
         .join("config.toml")
 }
 
@@ -719,9 +719,9 @@ pub fn default_socket_path_string() -> String {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
         && !runtime_dir.trim().is_empty()
     {
-        return format!("{}/vpnproxy.sock", runtime_dir.trim_end_matches('/'));
+        return format!("{}/tunway.sock", runtime_dir.trim_end_matches('/'));
     }
-    "/run/user/1000/vpnproxy.sock".to_string()
+    "/run/user/1000/tunway.sock".to_string()
 }
 
 fn default_log_level() -> String {
@@ -729,7 +729,7 @@ fn default_log_level() -> String {
 }
 
 fn default_state_db_string() -> String {
-    "~/.local/share/vpnproxy/state.sqlite".to_string()
+    "~/.local/share/tunway/state.sqlite".to_string()
 }
 
 fn default_router_engine() -> String {

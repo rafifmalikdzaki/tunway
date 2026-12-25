@@ -3,13 +3,13 @@
 setup:
 	cargo check --workspace
 	@if [ -f apps/gui/package.json ]; then pnpm --dir apps/gui install; fi
-	cargo run -p vpnproxy-cli -- doctor
+	cargo run -p tunway-cli -- doctor
 
 doctor:
-	cargo run -p vpnproxy-cli -- doctor
+	cargo run -p tunway-cli -- doctor
 
 init:
-	cargo run -p vpnproxy-cli -- init
+	cargo run -p tunway-cli -- init
 
 check:
 	cargo check --workspace --all-targets
@@ -30,7 +30,7 @@ test-integration:
 	cargo test --workspace -- --ignored
 
 dev:
-	cargo run -p vpnproxy-cli -- daemon
+	cargo run -p tunway-cli -- daemon
 
 gui-install:
 	pnpm --dir apps/gui install

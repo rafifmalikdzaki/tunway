@@ -3,23 +3,23 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use vpnproxy_core::config::{Config, default_config_path};
+use tunway_core::config::{Config, default_config_path};
 
 pub fn detected_socket_path() -> String {
     if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
         && !runtime_dir.trim().is_empty()
     {
-        return format!("{}/vpnproxy.sock", runtime_dir.trim_end_matches('/'));
+        return format!("{}/tunway.sock", runtime_dir.trim_end_matches('/'));
     }
     #[cfg(unix)]
     {
         // SAFETY: geteuid has no preconditions.
         let uid = unsafe { libc::geteuid() };
-        format!("/run/user/{uid}/vpnproxy.sock")
+        format!("/run/user/{uid}/tunway.sock")
     }
     #[cfg(not(unix))]
     {
-        "/run/user/1000/vpnproxy.sock".to_string()
+        "/run/user/1000/tunway.sock".to_string()
     }
 }
 
@@ -30,7 +30,7 @@ pub fn render_starter_config(socket_path: &str) -> String {
 [daemon]
 socket_path = "{socket_path}"
 log_level = "info"
-state_db = "~/.local/share/vpnproxy/state.sqlite"
+state_db = "~/.local/share/tunway/state.sqlite"
 auto_cleanup_orphans = true
 
 [router]
@@ -58,7 +58,7 @@ redact_patterns = ["password", "token", "otp", "private_key", "cookie"]
 id = "home-wg"
 type = "wireguard"
 isolation = "userspace"
-config_path = "~/.config/vpnproxy/wg/home.conf"
+config_path = "~/.config/tunway/wg/home.conf"
 dedicated_socks_port = 1083
 
 [[profiles]]
@@ -82,7 +82,7 @@ auto_start = false
 [profiles.auth]
 host = "vpn.corp.example:443"
 username = "user@corp.example"
-password_ref = "keyring://vpnproxy/work-forti"
+password_ref = "keyring://tunway/work-forti"
 otp_mode = "prompt" # "none" | "prompt" | "totp_keyring" | "saml_browser"
 
 [profiles.healthcheck]
@@ -155,12 +155,12 @@ pub fn run_init(config_path: Option<&Path>, force: bool) -> Result<PathBuf> {
         target.display()
     );
     println!("Next steps:");
-    println!("  1. Check host tools:  vpnproxy doctor");
+    println!("  1. Check host tools:  tunway doctor");
     println!(
-        "  2. Start the daemon:  vpnproxy daemon --config {}",
+        "  2. Start the daemon:  tunway daemon --config {}",
         target.display()
     );
-    println!("  3. Check tunnels:     vpnproxy status");
+    println!("  3. Check tunnels:     tunway status");
 
     Ok(target)
 }

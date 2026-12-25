@@ -1,9 +1,9 @@
 schema_version = 1
 
 [daemon]
-socket_path = "/run/user/1000/vpnproxy.sock"
+socket_path = "/run/user/1000/tunway.sock"
 log_level = "info"
-state_db = "~/.local/share/vpnproxy/state.sqlite"
+state_db = "~/.local/share/tunway/state.sqlite"
 auto_cleanup_orphans = true
 
 [router]
@@ -37,7 +37,7 @@ auto_start = false
 [profiles.auth]
 host = "vpn.corp.example:443"
 username = "user@corp.example"
-password_ref = "keyring://vpnproxy/work-forti"
+password_ref = "keyring://tunway/work-forti"
 otp_mode = "prompt" # "none" | "prompt" | "totp_keyring" | "saml_browser"
 
 [profiles.healthcheck]
@@ -50,7 +50,7 @@ auto_restart = true
 id = "home-wg"
 type = "wireguard"
 isolation = "userspace"
-config_path = "~/.config/vpnproxy/wg/home.conf"
+config_path = "~/.config/tunway/wg/home.conf"
 dedicated_socks_port = 1083
 
 [[profiles]]

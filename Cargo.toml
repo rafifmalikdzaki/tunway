@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/vpnproxy-core",
-    "crates/vpnproxy-adapters",
-    "crates/vpnproxy-daemon",
-    "crates/vpnproxy-cli",
+    "crates/tunway-core",
+    "crates/tunway-adapters",
+    "crates/tunway-daemon",
+    "crates/tunway-cli",
 ]
 exclude = [
     "apps/gui/src-tauri",
@@ -37,6 +37,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 zeroize = { version = "1", features = ["derive"] }
 
-vpnproxy-core = { path = "crates/vpnproxy-core" }
-vpnproxy-adapters = { path = "crates/vpnproxy-adapters" }
-vpnproxy-daemon = { path = "crates/vpnproxy-daemon" }
+tunway-core = { path = "crates/tunway-core" }
+tunway-adapters = { path = "crates/tunway-adapters" }
+tunway-daemon = { path = "crates/tunway-daemon" }

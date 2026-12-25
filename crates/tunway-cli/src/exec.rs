@@ -68,13 +68,13 @@ pub fn format_shell_exports(
 /// runs `command`, and returns the child's exit code.
 pub async fn run_exec(client: &IpcClient, profile_id: &str, command: &[String]) -> Result<i32> {
     let (program, args) = command.split_first().ok_or_else(|| {
-        anyhow::anyhow!("No command provided.\nFix: pass a command after `--`, e.g. `vpnproxy run {profile_id} -- curl https://internal.corp`.")
+        anyhow::anyhow!("No command provided.\nFix: pass a command after `--`, e.g. `tunway run {profile_id} -- curl https://internal.corp`.")
     })?;
 
     let snapshot = client.connect_profile(profile_id).await?;
     let proxy_url = snapshot.proxy_url.ok_or_else(|| {
         anyhow::anyhow!(
-            "Profile '{profile_id}' connected without a local proxy URL.\nFix: check `vpnproxy status`."
+            "Profile '{profile_id}' connected without a local proxy URL.\nFix: check `tunway status`."
         )
     })?;
 
@@ -112,12 +112,12 @@ mod tests {
 
     use tempfile::TempDir;
     use tokio::sync::watch;
-    use vpnproxy_core::adapter::TunnelAdapter;
-    use vpnproxy_core::config::Config;
-    use vpnproxy_core::mock_adapter::MockAdapter;
-    use vpnproxy_core::state::StateStore;
-    use vpnproxy_daemon::server::run_ipc_server;
-    use vpnproxy_daemon::supervisor::TunnelSupervisor;
+    use tunway_core::adapter::TunnelAdapter;
+    use tunway_core::config::Config;
+    use tunway_core::mock_adapter::MockAdapter;
+    use tunway_core::state::StateStore;
+    use tunway_daemon::server::run_ipc_server;
+    use tunway_daemon::supervisor::TunnelSupervisor;
 
     use super::*;
 
@@ -142,7 +142,7 @@ mod tests {
     #[tokio::test]
     async fn exec_connects_profile_injects_socks5h_and_propagates_exit_code() {
         let dir = TempDir::new().unwrap();
-        let socket_path = dir.path().join("vpnproxy.sock");
+        let socket_path = dir.path().join("tunway.sock");
         let output_marker = dir.path().join("env.out");
 
         let mut cfg = Config::from_toml_str(EXAMPLE_CONFIG).unwrap();

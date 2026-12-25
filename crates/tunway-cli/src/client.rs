@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, bail};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use vpnproxy_core::config::{Config, default_config_path, default_socket_path_string};
-use vpnproxy_core::ipc::{
+use tunway_core::config::{Config, default_config_path, default_socket_path_string};
+use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
 };
-use vpnproxy_core::policy::Actor;
+use tunway_core::policy::Actor;
 
 pub struct IpcClient {
     socket_path: PathBuf,
@@ -35,7 +35,7 @@ impl IpcClient {
     pub async fn send(&self, method: IpcMethod) -> Result<IpcResult> {
         let mut stream = UnixStream::connect(&self.socket_path).await.map_err(|_| {
             anyhow::anyhow!(
-                "Daemon is not running at '{}'.\nFix: start it with `vpnproxy daemon`.",
+                "Daemon is not running at '{}'.\nFix: start it with `tunway daemon`.",
                 self.socket_path.display()
             )
         })?;
@@ -51,7 +51,7 @@ impl IpcClient {
         let read = reader.read_line(&mut raw_resp).await?;
         if read == 0 {
             bail!(
-                "Daemon closed the connection before replying.\nFix: check daemon output or restart `vpnproxy daemon`."
+                "Daemon closed the connection before replying.\nFix: check daemon output or restart `tunway daemon`."
             );
         }
 

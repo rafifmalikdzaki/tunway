@@ -1,5 +1,5 @@
 [package]
-name = "vpnproxy-core"
+name = "tunway-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

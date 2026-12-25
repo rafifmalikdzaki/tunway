@@ -9,9 +9,9 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::watch;
 use tracing::{info, warn};
 
-use vpnproxy_core::config::Config;
-use vpnproxy_core::ipc::{IpcRequest, IpcResponse};
-use vpnproxy_core::state::StateStore;
+use tunway_core::config::Config;
+use tunway_core::ipc::{IpcRequest, IpcResponse};
+use tunway_core::state::StateStore;
 
 use crate::supervisor::TunnelSupervisor;
 
@@ -25,7 +25,7 @@ pub async fn run_daemon(config: Config) -> Result<()> {
         // SAFETY: geteuid has no preconditions.
         if unsafe { libc::geteuid() } == 0 {
             warn!(
-                "vpnproxy daemon is running as root (UID 0); run unprivileged so CAP_NET_ADMIN stays confined to isolated containers"
+                "tunway daemon is running as root (UID 0); run unprivileged so CAP_NET_ADMIN stays confined to isolated containers"
             );
         }
     }
@@ -93,7 +93,7 @@ pub async fn run_ipc_server(
         })?;
     }
 
-    info!(socket = %socket_path.display(), "vpnproxy daemon listening");
+    info!(socket = %socket_path.display(), "tunway daemon listening");
 
     // Background healthcheck and TTL sweep loop.
     let bg_sup = Arc::clone(&supervisor);
@@ -150,7 +150,7 @@ pub async fn run_ipc_server(
     bg_task.abort();
     supervisor.shutdown_all().await;
     let _ = fs::remove_file(socket_path);
-    info!("vpnproxy daemon stopped cleanly");
+    info!("tunway daemon stopped cleanly");
     Ok(())
 }
 
@@ -169,7 +169,7 @@ async fn handle_client_connection(stream: UnixStream, supervisor: Arc<TunnelSupe
                 0,
                 -32700,
                 format!("invalid JSON-RPC request: {err}"),
-                Some("upgrade client and daemon to matching vpnproxy versions".to_string()),
+                Some("upgrade client and daemon to matching tunway versions".to_string()),
             ),
         };
 
@@ -204,10 +204,10 @@ mod tests {
     use std::collections::HashMap;
 
     use tempfile::TempDir;
-    use vpnproxy_core::adapter::{TunnelAdapter, TunnelStatus};
-    use vpnproxy_core::ipc::{IpcMethod, IpcResult};
-    use vpnproxy_core::mock_adapter::MockAdapter;
-    use vpnproxy_core::policy::Actor;
+    use tunway_core::adapter::{TunnelAdapter, TunnelStatus};
+    use tunway_core::ipc::{IpcMethod, IpcResult};
+    use tunway_core::mock_adapter::MockAdapter;
+    use tunway_core::policy::Actor;
 
     use super::*;
 
@@ -229,7 +229,7 @@ mod tests {
     #[tokio::test]
     async fn unix_socket_enforces_0600_and_handles_full_ipc_lifecycle() {
         let dir = TempDir::new().unwrap();
-        let socket_path = dir.path().join("vpnproxy.sock");
+        let socket_path = dir.path().join("tunway.sock");
 
         let mut cfg = Config::from_toml_str(EXAMPLE_CONFIG).unwrap();
         cfg.daemon.socket_path = socket_path.display().to_string();

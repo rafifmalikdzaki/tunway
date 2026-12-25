@@ -92,11 +92,11 @@ export async function fetchDashboardState(): Promise<DashboardState> {
 
   return {
     daemon_running: true,
-    socket_path: "/run/user/1000/vpnproxy.sock",
+    socket_path: "/run/user/1000/tunway.sock",
     daemon: {
       version: "0.1.0",
       pid: 4812,
-      socket_path: "/run/user/1000/vpnproxy.sock",
+      socket_path: "/run/user/1000/tunway.sock",
       started_at: new Date(Date.now() - 55 * 60_000).toISOString(),
       profile_count: sampleState.length,
     },

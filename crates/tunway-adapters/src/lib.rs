@@ -6,11 +6,11 @@ pub mod wireproxy;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use vpnproxy_core::adapter::{
+use tunway_core::adapter::{
     AdapterError, AdapterHandle, HealthReport, RestartPolicy, StartContext, TunnelAdapter,
     TunnelStatus,
 };
-use vpnproxy_core::config::{ProfileConfig, ProfileType};
+use tunway_core::config::{ProfileConfig, ProfileType};
 
 use crate::wireproxy::WireproxyAdapter;
 

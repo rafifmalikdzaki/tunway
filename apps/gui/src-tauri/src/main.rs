@@ -8,11 +8,11 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use vpnproxy_core::config::{Config, default_config_path, default_socket_path_string};
-use vpnproxy_core::ipc::{
+use tunway_core::config::{Config, default_config_path, default_socket_path_string};
+use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
 };
-use vpnproxy_core::policy::Actor;
+use tunway_core::policy::Actor;
 
 #[derive(Debug, Serialize)]
 struct DashboardState {
@@ -35,7 +35,7 @@ async fn send_ipc(method: IpcMethod) -> Result<IpcResult, String> {
     let socket_path = resolve_socket_path();
     let mut stream = UnixStream::connect(&socket_path).await.map_err(|_| {
         format!(
-            "Daemon is not running at '{}'. Start it with `vpnproxy daemon`.",
+            "Daemon is not running at '{}'. Start it with `tunway daemon`.",
             socket_path.display()
         )
     })?;
@@ -147,13 +147,13 @@ async fn fetch_profile_logs(profile_id: String, lines: usize) -> Result<LogsPayl
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let show = MenuItem::with_id(app, "show", "Show vpnproxy", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "Show Tunway", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
 
             let mut tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("vpnproxy — Local VPN Proxy Controller")
+                .tooltip("Tunway — Local VPN Proxy Controller")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -181,5 +181,5 @@ fn main() {
             fetch_profile_logs
         ])
         .run(tauri::generate_context!())
-        .expect("error running vpnproxy desktop application");
+        .expect("error running Tunway desktop application");
 }

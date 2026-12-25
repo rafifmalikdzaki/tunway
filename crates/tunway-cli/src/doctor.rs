@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use serde::Serialize;
-use vpnproxy_core::config::{Config, default_config_path};
+use tunway_core::config::{Config, default_config_path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -68,7 +68,7 @@ pub fn run_doctor(config_path: Option<&Path>, json_output: bool) {
                 status: CheckStatus::Missing,
                 detail: format!("invalid config at {}: {err}", cfg_path.display()),
                 fix: Some(format!(
-                    "run `vpnproxy validate --config {}` and fix the reported fields",
+                    "run `tunway validate --config {}` and fix the reported fields",
                     cfg_path.display()
                 )),
             }),
@@ -79,7 +79,7 @@ pub fn run_doctor(config_path: Option<&Path>, json_output: bool) {
             name: "config.toml",
             status: CheckStatus::Optional,
             detail: format!("not created yet ({})", cfg_path.display()),
-            fix: Some("run `vpnproxy init` to create a starter config".to_string()),
+            fix: Some("run `tunway init` to create a starter config".to_string()),
         });
     }
 

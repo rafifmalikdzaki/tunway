@@ -945,6 +945,75 @@ dependencies = [
 ]
 
 [[package]]
+name = "tunway-adapters"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "libc",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "tunway-core",
+ "uuid",
+]
+
+[[package]]
+name = "tunway-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dirs",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "tunway-adapters",
+ "tunway-core",
+ "tunway-daemon",
+]
+
+[[package]]
+name = "tunway-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "dirs",
+ "ipnet",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "toml",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "tunway-daemon"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "libc",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "tunway-adapters",
+ "tunway-core",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -985,75 +1054,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vpnproxy-adapters"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "libc",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "uuid",
- "vpnproxy-core",
-]
-
-[[package]]
-name = "vpnproxy-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "dirs",
- "libc",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "vpnproxy-adapters",
- "vpnproxy-core",
- "vpnproxy-daemon",
-]
-
-[[package]]
-name = "vpnproxy-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "chrono",
- "dirs",
- "ipnet",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "toml",
- "uuid",
- "zeroize",
-]
-
-[[package]]
-name = "vpnproxy-daemon"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "libc",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "tracing",
- "vpnproxy-adapters",
- "vpnproxy-core",
-]
 
 [[package]]
 name = "wasi"

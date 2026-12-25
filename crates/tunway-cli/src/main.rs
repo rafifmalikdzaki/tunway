@@ -9,8 +9,8 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{Parser, Subcommand, ValueEnum};
 use tracing_subscriber::EnvFilter;
-use vpnproxy_core::config::{Config, default_config_path};
-use vpnproxy_core::ipc::ProfileSnapshot;
+use tunway_core::config::{Config, default_config_path};
+use tunway_core::ipc::ProfileSnapshot;
 
 use crate::client::IpcClient;
 use crate::doctor::run_doctor;
@@ -19,12 +19,12 @@ use crate::init::run_init;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "vpnproxy",
+    name = "tunway",
     version,
     about = "Run WireGuard, NetBird, OpenVPN, and Fortinet behind local SOCKS5h proxies"
 )]
 struct Cli {
-    /// Path to config.toml (defaults to ~/.config/vpnproxy/config.toml)
+    /// Path to config.toml (defaults to ~/.config/tunway/config.toml)
     #[arg(short, long, global = true)]
     config: Option<PathBuf>,
 
@@ -174,7 +174,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         Commands::Daemon => {
             let cfg = load_config_with_hint(&cfg_path)?;
             init_tracing(&cfg.daemon.log_level);
-            vpnproxy_daemon::server::run_daemon(cfg).await?;
+            tunway_daemon::server::run_daemon(cfg).await?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::Status { json } => {
@@ -242,7 +242,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 let cfg = load_config_with_hint(&cfg_path)?;
                 let found = cfg.profile(&profile).ok_or_else(|| {
                     anyhow::anyhow!(
-                        "Profile '{profile}' is not in {}.\nFix: run `vpnproxy status` to check profile names.",
+                        "Profile '{profile}' is not in {}.\nFix: run `tunway status` to check profile names.",
                         cfg_path.display()
                     )
                 })?;
@@ -302,7 +302,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 fn load_config_with_hint(path: &Path) -> Result<Config> {
     if !path.is_file() {
         anyhow::bail!(
-            "Config file not found at '{}'.\nFix: create one with `vpnproxy init` or pass `--config <path>`.",
+            "Config file not found at '{}'.\nFix: create one with `tunway init` or pass `--config <path>`.",
             path.display()
         );
     }
@@ -311,7 +311,7 @@ fn load_config_with_hint(path: &Path) -> Result<Config> {
 
 fn init_tracing(level: &str) {
     let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(format!("vpnproxy={level},info")));
+        .unwrap_or_else(|_| EnvFilter::new(format!("tunway={level},info")));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(false)
