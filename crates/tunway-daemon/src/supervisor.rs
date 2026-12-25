@@ -9,6 +9,7 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use tunway_adapters::build_adapter;
+use tunway_adapters::container::stop_container;
 use tunway_adapters::process::{is_process_alive, terminate_process_group};
 use tunway_core::adapter::{
     AdapterError, AdapterHandle, StartContext, TunnelAdapter, TunnelStatus,
@@ -140,7 +141,10 @@ impl TunnelSupervisor {
     ) -> Result<Self, tunway_core::redactor::RedactorError> {
         let mut adapters = HashMap::new();
         for profile in &config.profiles {
-            adapters.insert(profile.id.clone(), build_adapter(profile));
+            adapters.insert(
+                profile.id.clone(),
+                build_adapter(profile, config.security.container_runtime),
+            );
         }
         Self::with_adapters(config, store, adapters)
     }
@@ -160,7 +164,7 @@ impl TunnelSupervisor {
         for profile in &config.profiles {
             let adapter = adapters
                 .remove(&profile.id)
-                .unwrap_or_else(|| build_adapter(profile));
+                .unwrap_or_else(|| build_adapter(profile, config.security.container_runtime));
             let logs = LogRingBuffer::new(DEFAULT_LOG_CAPACITY, Arc::clone(&redactor));
             profile_order.push(profile.id.clone());
             profiles.insert(
@@ -242,6 +246,18 @@ impl TunnelSupervisor {
                 );
                 terminate_process_group(pid, ORPHAN_REAP_GRACE).await;
                 outcome = format!("terminated pid {pid}");
+            } else if session.runtime_kind == "container" {
+                warn!(
+                    profile_id = %session.profile_id,
+                    container = %session.pid_or_container_id,
+                    "reaping orphaned tunnel container from previous daemon session"
+                );
+                stop_container(
+                    self.config.security.container_runtime,
+                    &session.pid_or_container_id,
+                )
+                .await;
+                outcome = format!("removed container {}", session.pid_or_container_id);
             }
 
             self.store.mark_session_stopped(&session.session_id)?;
