@@ -1,5 +1,7 @@
 //! Concrete tunnel adapter implementations and process supervision helpers.
 
+pub mod container;
+pub mod netbird;
 pub mod process;
 pub mod wireproxy;
 
@@ -12,12 +14,14 @@ use tunway_core::adapter::{
 };
 use tunway_core::config::{ProfileConfig, ProfileType};
 
+use crate::netbird::NetbirdAdapter;
 use crate::wireproxy::WireproxyAdapter;
 
 /// Builds the concrete adapter implementation for a configured profile.
 pub fn build_adapter(profile: &ProfileConfig) -> Arc<dyn TunnelAdapter> {
     match profile.kind {
         ProfileType::Wireguard => Arc::new(WireproxyAdapter::new(profile.id.clone())),
+        ProfileType::Netbird => Arc::new(NetbirdAdapter::new(profile.id.clone())),
         other => Arc::new(PendingAdapter {
             profile_id: profile.id.clone(),
             kind: other,
