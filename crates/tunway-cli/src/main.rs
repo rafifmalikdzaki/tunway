@@ -2,6 +2,7 @@ mod client;
 mod doctor;
 mod exec;
 mod init;
+mod mcp;
 mod nc;
 
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use crate::client::IpcClient;
 use crate::doctor::run_doctor;
 use crate::exec::{ShellFlavor, format_shell_exports, run_exec};
 use crate::init::run_init;
+use crate::mcp::run_mcp_stdio;
 use crate::nc::run_nc;
 
 #[derive(Debug, Parser)]
@@ -161,6 +163,21 @@ enum Commands {
         /// Print only the local proxy.pac URL
         #[arg(long)]
         url: bool,
+    },
+    /// Run the embedded stdio MCP server for AI coding agents
+    Mcp {
+        #[command(subcommand)]
+        action: McpCommands,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum McpCommands {
+    /// Serve MCP tools over stdio (enforces PolicyEngine HITL and 1..=60m TTL caps)
+    Serve {
+        /// Client identifier recorded in audit_log
+        #[arg(long, default_value = "stdio-client")]
+        client: String,
     },
 }
 
@@ -451,6 +468,13 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Mcp { action } => match action {
+            McpCommands::Serve { client: client_id } => {
+                let ipc = IpcClient::from_config_or_default(cli.config.as_deref());
+                run_mcp_stdio(&ipc, &client_id).await?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
     }
 }
 

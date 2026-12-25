@@ -36,6 +36,10 @@ impl IpcClient {
     }
 
     pub async fn send(&self, method: IpcMethod) -> Result<IpcResult> {
+        self.send_as(Actor::Cli, method).await
+    }
+
+    pub async fn send_as(&self, actor: Actor, method: IpcMethod) -> Result<IpcResult> {
         let mut stream = UnixStream::connect(&self.socket_path).await.map_err(|_| {
             anyhow::anyhow!(
                 "Daemon is not running at '{}'.\nFix: start it with `tunway daemon`.",
@@ -43,7 +47,7 @@ impl IpcClient {
             )
         })?;
 
-        let req = IpcRequest::new(1, Actor::Cli, method);
+        let req = IpcRequest::new(1, actor, method);
         let mut encoded = serde_json::to_string(&req)?;
         encoded.push('\n');
         stream.write_all(encoded.as_bytes()).await?;
