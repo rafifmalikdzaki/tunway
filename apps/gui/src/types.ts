@@ -33,6 +33,42 @@ export interface LogsPayload {
   entries: LogEntry[];
 }
 
+export interface RouteConfig {
+  priority: number;
+  match_domains: string[];
+  match_cidrs: string[];
+  target_profile: string;
+  dns_strategy: "remote" | "local";
+}
+
+export interface EphemeralRuleRecord {
+  rule_id: string;
+  match_expr: string;
+  target_profile: string;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface RoutesPayload {
+  default_outbound: string;
+  pac_url: string;
+  static_routes: RouteConfig[];
+  ephemeral_rules: EphemeralRuleRecord[];
+}
+
+export interface RouteExplanation {
+  input: string;
+  normalized_target: string;
+  target_profile: string;
+  source: "ephemeral" | "static" | "default";
+  matched_pattern: string | null;
+  rule_ref: string | null;
+  dns_strategy: "remote" | "local";
+  proxy_url: string | null;
+  reason: string;
+}
+
 export interface DashboardState {
   daemon_running: boolean;
   socket_path: string;

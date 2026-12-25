@@ -11,8 +11,11 @@ use tokio::net::UnixStream;
 use tunway_core::config::{Config, default_config_path, default_socket_path_string};
 use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
+    RoutesPayload,
 };
 use tunway_core::policy::Actor;
+use tunway_core::route::RouteExplanation;
+use tunway_core::state::EphemeralRuleRecord;
 
 #[derive(Debug, Serialize)]
 struct DashboardState {
@@ -144,6 +147,48 @@ async fn fetch_profile_logs(profile_id: String, lines: usize) -> Result<LogsPayl
     }
 }
 
+#[tauri::command]
+async fn fetch_routes() -> Result<RoutesPayload, String> {
+    match send_ipc(IpcMethod::ListRoutes).await? {
+        IpcResult::Routes(payload) => Ok(payload),
+        _ => Err("Unexpected response when listing routes.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn explain_route(target: String) -> Result<RouteExplanation, String> {
+    match send_ipc(IpcMethod::ExplainRoute { target }).await? {
+        IpcResult::RouteExplanation(explanation) => Ok(explanation),
+        _ => Err("Unexpected response when testing route.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn add_ephemeral_rule(
+    match_expr: String,
+    target_profile: String,
+    ttl_minutes: u16,
+) -> Result<EphemeralRuleRecord, String> {
+    match send_ipc(IpcMethod::AddEphemeralRule {
+        match_expr,
+        target_profile,
+        ttl_minutes,
+    })
+    .await?
+    {
+        IpcResult::EphemeralRule(rule) => Ok(rule),
+        _ => Err("Unexpected response when adding temporary route.".to_string()),
+    }
+}
+
+#[tauri::command]
+async fn remove_ephemeral_rule(rule_id: String) -> Result<String, String> {
+    match send_ipc(IpcMethod::RemoveEphemeralRule { rule_id }).await? {
+        IpcResult::RemovedRule { rule_id } => Ok(rule_id),
+        _ => Err("Unexpected response when removing temporary route.".to_string()),
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -178,7 +223,11 @@ fn main() {
             connect_tunnel,
             disconnect_tunnel,
             restart_tunnel,
-            fetch_profile_logs
+            fetch_profile_logs,
+            fetch_routes,
+            explain_route,
+            add_ephemeral_rule,
+            remove_ephemeral_rule
         ])
         .run(tauri::generate_context!())
         .expect("error running Tunway desktop application");

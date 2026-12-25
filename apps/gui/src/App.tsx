@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  addEphemeralRule,
   connectTunnel,
   disconnectTunnel,
+  explainRoute,
   fetchDashboardState,
   fetchProfileLogs,
+  fetchRoutes,
+  removeEphemeralRule,
   restartTunnel,
 } from "./api";
 import {
   type DashboardState,
   type LogEntry,
   type ProfileSnapshot,
+  type RouteExplanation,
+  type RoutesPayload,
   protocolLabel,
   proxyExportSnippet,
   socks5hUrl,
@@ -37,6 +43,12 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [routes, setRoutes] = useState<RoutesPayload | null>(null);
+  const [routeTarget, setRouteTarget] = useState("db.corp.internal");
+  const [routeResult, setRouteResult] = useState<RouteExplanation | null>(null);
+  const [newRulePattern, setNewRulePattern] = useState("");
+  const [newRuleProfile, setNewRuleProfile] = useState("");
+  const [newRuleTtl, setNewRuleTtl] = useState(30);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const loadState = useCallback(async () => {
@@ -50,6 +62,20 @@ export default function App() {
         }
         return next.profiles[0]?.id ?? null;
       });
+      setNewRuleProfile((prev) => {
+        if (prev && next.profiles.some((p) => p.id === prev)) {
+          return prev;
+        }
+        return next.profiles[0]?.id ?? "";
+      });
+      if (next.daemon_running) {
+        try {
+          const nextRoutes = await fetchRoutes();
+          setRoutes(nextRoutes);
+        } catch {
+          setRoutes(null);
+        }
+      }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     }
@@ -157,6 +183,47 @@ export default function App() {
       setNotice(`Copied socks5h export lines for ${profile.id}.`);
     } catch {
       setNotice(`Copy ready below for ${profile.id} (${socks5hUrl(profile)}).`);
+    }
+  }
+
+  async function handleTestRoute(e: FormEvent) {
+    e.preventDefault();
+    const target = routeTarget.trim();
+    if (!target) return;
+    setActionError(null);
+    try {
+      const explanation = await explainRoute(target);
+      setRouteResult(explanation);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleAddTempRule(e: FormEvent) {
+    e.preventDefault();
+    const pattern = newRulePattern.trim();
+    if (!pattern || !newRuleProfile) return;
+    setActionError(null);
+    try {
+      const created = await addEphemeralRule(pattern, newRuleProfile, newRuleTtl);
+      setNewRulePattern("");
+      setNotice(
+        `Added temporary route ${created.match_expr} -> ${created.target_profile} (${newRuleTtl} min).`
+      );
+      await loadState();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleRemoveTempRule(ruleId: string) {
+    setActionError(null);
+    try {
+      await removeEphemeralRule(ruleId);
+      setNotice(`Removed temporary route ${ruleId}.`);
+      await loadState();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -409,6 +476,130 @@ export default function App() {
                       <span className="log-time">{formatClock(entry.timestamp)}</span>
                       <span className="log-stream">{entry.stream}</span>
                       <span className="log-msg">{entry.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {routes && (
+        <section className="routes-section" aria-label="Routes and proxy auto-config">
+          <div className="detail-grid">
+            <div className="panel">
+              <div className="panel-head">
+                <h2>Test a route</h2>
+                <span className="panel-limit">PAC: <code>{routes.pac_url}</code></span>
+              </div>
+              <p className="panel-note">
+                Check which profile handles a domain, URL, or IP address before connecting.
+              </p>
+              <form className="inline-form" onSubmit={(e) => void handleTestRoute(e)}>
+                <input
+                  type="text"
+                  className="text-input"
+                  value={routeTarget}
+                  onChange={(e) => setRouteTarget(e.target.value)}
+                  placeholder="db.corp.internal or 10.10.0.5"
+                  aria-label="Target domain or IP address"
+                />
+                <button type="submit" className="btn-primary">
+                  Test route
+                </button>
+              </form>
+              {routeResult && (
+                <div className="route-result">
+                  <strong>
+                    {routeResult.normalized_target} → {routeResult.target_profile}
+                  </strong>
+                  <span>{routeResult.reason}</span>
+                  {routeResult.proxy_url && <code>{routeResult.proxy_url}</code>}
+                </div>
+              )}
+
+              <div className="panel-subhead">
+                <h3>Static routes</h3>
+                <span className="panel-limit">Default: {routes.default_outbound}</span>
+              </div>
+              {routes.static_routes.length === 0 ? (
+                <p className="empty-logs">No static routes configured in config.toml.</p>
+              ) : (
+                <ul className="route-list">
+                  {routes.static_routes.map((route, idx) => (
+                    <li key={`${route.priority}-${idx}`} className="route-item">
+                      <span className="route-prio">p{route.priority}</span>
+                      <code className="route-match">
+                        {[...route.match_domains, ...route.match_cidrs].join(", ")}
+                      </code>
+                      <span className="route-target">{route.target_profile}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <h2>Temporary route overrides</h2>
+                <span className="panel-limit">Max 60 min</span>
+              </div>
+              <p className="panel-note">
+                Override routing for a domain or CIDR without editing config.toml. Expires
+                automatically.
+              </p>
+              <form className="rule-form" onSubmit={(e) => void handleAddTempRule(e)}>
+                <input
+                  type="text"
+                  className="text-input"
+                  value={newRulePattern}
+                  onChange={(e) => setNewRulePattern(e.target.value)}
+                  placeholder="*.staging.internal or 10.20.0.0/16"
+                  aria-label="Domain or CIDR pattern"
+                />
+                <select
+                  className="select-input"
+                  value={newRuleProfile}
+                  onChange={(e) => setNewRuleProfile(e.target.value)}
+                  aria-label="Target profile"
+                >
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.id}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  className="num-input"
+                  min={1}
+                  max={60}
+                  value={newRuleTtl}
+                  onChange={(e) => setNewRuleTtl(Number(e.target.value))}
+                  aria-label="Expiry in minutes (1 to 60)"
+                />
+                <button type="submit" className="btn-secondary">
+                  Add temporary route
+                </button>
+              </form>
+
+              {routes.ephemeral_rules.length === 0 ? (
+                <p className="empty-logs">No active temporary routes.</p>
+              ) : (
+                <ul className="route-list">
+                  {routes.ephemeral_rules.map((rule) => (
+                    <li key={rule.rule_id} className="route-item route-item-temp">
+                      <code className="route-match">{rule.match_expr}</code>
+                      <span className="route-target">{rule.target_profile}</span>
+                      <span className="route-expiry">until {formatClock(rule.expires_at)}</span>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => void handleRemoveTempRule(rule.rule_id)}
+                      >
+                        Remove rule
+                      </button>
                     </li>
                   ))}
                 </ul>

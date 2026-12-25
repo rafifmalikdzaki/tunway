@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { DashboardState, LogsPayload, ProfileSnapshot } from "./types";
+import type {
+  DashboardState,
+  EphemeralRuleRecord,
+  LogsPayload,
+  ProfileSnapshot,
+  RouteExplanation,
+  RoutesPayload,
+} from "./types";
 
 declare global {
   interface Window {
@@ -178,4 +185,133 @@ export async function fetchProfileLogs(profileId: string, lines = 40): Promise<L
     profile_id: profileId,
     entries: (sampleLogs[profileId] ?? []).slice(-lines),
   };
+}
+
+let sampleEphemeralRules: EphemeralRuleRecord[] = [
+  {
+    rule_id: "rule-demo01",
+    match_expr: "*.staging.internal",
+    target_profile: "home-wg",
+    created_by: "gui",
+    created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    expires_at: new Date(Date.now() + 25 * 60_000).toISOString(),
+  },
+];
+
+const SAMPLE_STATIC_ROUTES: RoutesPayload["static_routes"] = [
+  {
+    priority: 10,
+    match_domains: ["*.corp.internal", "gitlab.corp.example"],
+    match_cidrs: ["10.10.0.0/16"],
+    target_profile: "work-forti",
+    dns_strategy: "remote",
+  },
+  {
+    priority: 20,
+    match_domains: [],
+    match_cidrs: ["100.64.0.0/10"],
+    target_profile: "mesh-nb",
+    dns_strategy: "remote",
+  },
+];
+
+export async function fetchRoutes(): Promise<RoutesPayload> {
+  if (isTauriRuntime()) {
+    return invoke<RoutesPayload>("fetch_routes");
+  }
+  return {
+    default_outbound: "direct",
+    pac_url: "http://127.0.0.1:1089/proxy.pac",
+    static_routes: SAMPLE_STATIC_ROUTES,
+    ephemeral_rules: sampleEphemeralRules.map((r) => ({ ...r })),
+  };
+}
+
+export async function explainRoute(target: string): Promise<RouteExplanation> {
+  if (isTauriRuntime()) {
+    return invoke<RouteExplanation>("explain_route", { target });
+  }
+  const normalized = target
+    .trim()
+    .replace(/^[a-zA-Z0-9+.-]+:\/\//, "")
+    .split(/[/?#]/)[0]
+    .replace(/:\d+$/, "")
+    .toLowerCase();
+
+  for (const rule of [...sampleEphemeralRules].reverse()) {
+    const suffix = rule.match_expr.startsWith("*.") ? rule.match_expr.slice(1) : null;
+    if ((suffix && normalized.endsWith(suffix)) || normalized === rule.match_expr) {
+      const profile = sampleState.find((p) => p.id === rule.target_profile);
+      return {
+        input: target,
+        normalized_target: normalized,
+        target_profile: rule.target_profile,
+        source: "ephemeral",
+        matched_pattern: rule.match_expr,
+        rule_ref: rule.rule_id,
+        dns_strategy: "remote",
+        proxy_url: profile ? `socks5h://127.0.0.1:${profile.dedicated_socks_port}` : null,
+        reason: `Matched temporary rule '${rule.rule_id}' (${rule.match_expr}) -> ${rule.target_profile}`,
+      };
+    }
+  }
+
+  if (normalized.endsWith(".corp.internal") || normalized === "gitlab.corp.example") {
+    return {
+      input: target,
+      normalized_target: normalized,
+      target_profile: "work-forti",
+      source: "static",
+      matched_pattern: "*.corp.internal",
+      rule_ref: "priority:10",
+      dns_strategy: "remote",
+      proxy_url: "socks5h://127.0.0.1:1082",
+      reason: "Matched static route priority 10 (*.corp.internal) -> work-forti",
+    };
+  }
+
+  return {
+    input: target,
+    normalized_target: normalized,
+    target_profile: "direct",
+    source: "default",
+    matched_pattern: null,
+    rule_ref: null,
+    dns_strategy: "remote",
+    proxy_url: null,
+    reason: "No route matched; using default outbound 'direct'",
+  };
+}
+
+export async function addEphemeralRule(
+  matchExpr: string,
+  targetProfile: string,
+  ttlMinutes: number
+): Promise<EphemeralRuleRecord> {
+  if (isTauriRuntime()) {
+    return invoke<EphemeralRuleRecord>("add_ephemeral_rule", {
+      matchExpr,
+      targetProfile,
+      ttlMinutes,
+    });
+  }
+  const clamped = Math.min(60, Math.max(1, Math.round(ttlMinutes)));
+  const record: EphemeralRuleRecord = {
+    rule_id: `rule-${Math.random().toString(16).slice(2, 8)}`,
+    match_expr: matchExpr.trim(),
+    target_profile: targetProfile,
+    created_by: "gui",
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + clamped * 60_000).toISOString(),
+  };
+  sampleEphemeralRules = [...sampleEphemeralRules, record];
+  return record;
+}
+
+export async function removeEphemeralRule(ruleId: string): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("remove_ephemeral_rule", { ruleId });
+  }
+  sampleEphemeralRules = sampleEphemeralRules.filter((r) => r.rule_id !== ruleId);
+  return ruleId;
 }

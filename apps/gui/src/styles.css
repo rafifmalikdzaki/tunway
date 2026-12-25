@@ -50,7 +50,8 @@ pre {
     "scope scope"
     "feedback feedback"
     "work work"
-    "detail detail";
+    "detail detail"
+    "routes routes";
 }
 
 .ts-telemetry > * {
@@ -371,6 +372,106 @@ button:disabled {
   grid-area: detail;
 }
 
+.ts-telemetry > .routes-section {
+  grid-area: routes;
+}
+
+.panel-limit {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.panel-subhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0.95rem 0 0.45rem;
+}
+
+.panel-subhead h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 560;
+}
+
+.inline-form,
+.rule-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+
+.text-input,
+.select-input,
+.num-input {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.text-input {
+  flex: 1 1 180px;
+  min-inline-size: 0;
+}
+
+.num-input {
+  width: 4.5rem;
+}
+
+.route-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--accent-tint);
+  color: var(--ink);
+  font-size: 0.88rem;
+  margin-bottom: 0.75rem;
+}
+
+.route-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.route-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--surface-subtle);
+  border-radius: var(--radius);
+  font-size: 0.86rem;
+}
+
+.route-prio,
+.route-expiry {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+
+.route-match {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.route-target {
+  font-weight: 540;
+  color: var(--accent);
+}
+
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -467,7 +568,8 @@ button:disabled {
       "tools"
       "feedback"
       "work"
-      "detail";
+      "detail"
+      "routes";
   }
 
   .ts-telemetry > .tools {
