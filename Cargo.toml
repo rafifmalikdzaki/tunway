@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/tunway-core",
     "crates/tunway-adapters",
+    "crates/tunway-router",
     "crates/tunway-daemon",
     "crates/tunway-cli",
 ]
@@ -39,4 +40,5 @@ zeroize = { version = "1", features = ["derive"] }
 
 tunway-core = { path = "crates/tunway-core" }
 tunway-adapters = { path = "crates/tunway-adapters" }
+tunway-router = { path = "crates/tunway-router" }
 tunway-daemon = { path = "crates/tunway-daemon" }

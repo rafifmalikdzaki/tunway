@@ -1014,6 +1014,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tunway-router"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ipnet",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "tunway-adapters",
+ "tunway-core",
+ "uuid",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
