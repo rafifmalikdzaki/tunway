@@ -1011,6 +1011,8 @@ dependencies = [
  "tracing",
  "tunway-adapters",
  "tunway-core",
+ "tunway-router",
+ "uuid",
 ]
 
 [[package]]

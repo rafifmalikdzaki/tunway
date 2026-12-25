@@ -1,11 +1,12 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use thiserror::Error;
 use tokio::sync::Mutex;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 use tunway_adapters::build_adapter;
 use tunway_adapters::process::{is_process_alive, terminate_process_group};
@@ -15,10 +16,17 @@ use tunway_core::adapter::{
 use tunway_core::config::{Config, ProfileConfig};
 use tunway_core::ipc::{
     DaemonInfo, IpcMethod, IpcRequest, IpcResponse, IpcResult, LogsPayload, ProfileSnapshot,
+    RouterStatusSnapshot, RoutesPayload,
 };
 use tunway_core::policy::{Actor, PolicyDecision, PolicyEngine, PolicyError};
 use tunway_core::redactor::{LogRedactor, LogRingBuffer, LogStream};
-use tunway_core::state::{ApprovalStatus, AuditEntry, StateError, StateStore, TunnelSessionRecord};
+use tunway_core::route::{
+    RouteExplanation, explain_route_at, sorted_static_routes, validate_match_expr,
+};
+use tunway_core::state::{
+    ApprovalStatus, AuditEntry, EphemeralRuleRecord, StateError, StateStore, TunnelSessionRecord,
+};
+use tunway_router::controller::RouterController;
 
 const DEFAULT_LOG_CAPACITY: usize = 500;
 const ORPHAN_REAP_GRACE: Duration = Duration::from_secs(1);
@@ -27,6 +35,10 @@ const ORPHAN_REAP_GRACE: Duration = Duration::from_secs(1);
 pub enum SupervisorError {
     #[error("profile '{0}' is not defined in config.toml")]
     UnknownProfile(String),
+    #[error("invalid route pattern: {0}")]
+    InvalidRoutePattern(String),
+    #[error("temporary route '{0}' was not found")]
+    UnknownRule(String),
     #[error("approval required: {0}")]
     ApprovalRequired(String),
     #[error("action denied by policy: {0}")]
@@ -45,6 +57,17 @@ impl SupervisorError {
             Self::UnknownProfile(_) => (
                 404,
                 Some("run `tunway status` to view configured profiles".to_string()),
+            ),
+            Self::InvalidRoutePattern(_) => (
+                400,
+                Some(
+                    "use a domain like '*.corp.internal', a host like 'api.corp.example', or a CIDR like '10.10.0.0/16'"
+                        .to_string(),
+                ),
+            ),
+            Self::UnknownRule(_) => (
+                404,
+                Some("run `tunway routes` to view active temporary routes".to_string()),
             ),
             Self::ApprovalRequired(_) => (
                 403,
@@ -75,7 +98,10 @@ impl SupervisorError {
                 Some("inspect redacted logs with `tunway logs <profile>`".to_string()),
             ),
             Self::State(_) => (500, None),
-            Self::Policy(_) => (400, None),
+            Self::Policy(_) => (
+                400,
+                Some("choose a valid profile and a TTL between 1 and 60 minutes".to_string()),
+            ),
         }
     }
 }
@@ -100,6 +126,8 @@ pub struct TunnelSupervisor {
     store: StateStore,
     policy: PolicyEngine,
     redactor: Arc<LogRedactor>,
+    router: Arc<RouterController>,
+    ephemeral_cache: Arc<RwLock<Vec<EphemeralRuleRecord>>>,
     started_at: DateTime<Utc>,
     profile_order: Vec<String>,
     profiles: Mutex<HashMap<String, ManagedProfile>>,
@@ -147,11 +175,19 @@ impl TunnelSupervisor {
             );
         }
 
+        let initial_ephemeral = store
+            .list_active_ephemeral_rules(Utc::now())
+            .unwrap_or_default();
+        let router = Arc::new(RouterController::new(config.clone(), Arc::clone(&redactor)));
+        let ephemeral_cache = Arc::new(RwLock::new(initial_ephemeral));
+
         Ok(Self {
             config,
             store,
             policy,
             redactor,
+            router,
+            ephemeral_cache,
             started_at: Utc::now(),
             profile_order,
             profiles: Mutex::new(profiles),
@@ -164,6 +200,18 @@ impl TunnelSupervisor {
 
     pub fn store(&self) -> &StateStore {
         &self.store
+    }
+
+    pub fn router(&self) -> &Arc<RouterController> {
+        &self.router
+    }
+
+    pub fn ephemeral_rules_cache(&self) -> Arc<RwLock<Vec<EphemeralRuleRecord>>> {
+        Arc::clone(&self.ephemeral_cache)
+    }
+
+    pub fn pac_url(&self) -> String {
+        format!("http://{}/proxy.pac", self.config.router.pac_http_listen)
     }
 
     pub fn daemon_info(&self) -> DaemonInfo {
@@ -499,11 +547,146 @@ impl TunnelSupervisor {
         }
     }
 
-    pub fn sweep_expired_rules_once(&self) -> Result<usize, StateError> {
-        self.store.purge_expired_ephemeral_rules(Utc::now())
+    pub fn explain_route(&self, target: &str) -> Result<RouteExplanation, SupervisorError> {
+        let now = Utc::now();
+        let active_rules = self.store.list_active_ephemeral_rules(now)?;
+        Ok(explain_route_at(&self.config, &active_rules, target, now))
+    }
+
+    pub fn list_routes(&self) -> Result<RoutesPayload, SupervisorError> {
+        let now = Utc::now();
+        let ephemeral_rules = self.store.list_active_ephemeral_rules(now)?;
+        let static_routes = sorted_static_routes(&self.config)
+            .into_iter()
+            .cloned()
+            .collect();
+        Ok(RoutesPayload {
+            default_outbound: self.config.router.default_outbound.clone(),
+            pac_url: self.pac_url(),
+            static_routes,
+            ephemeral_rules,
+        })
+    }
+
+    pub async fn add_ephemeral_rule(
+        &self,
+        actor: &Actor,
+        match_expr: &str,
+        target_profile: &str,
+        ttl_minutes: u16,
+    ) -> Result<EphemeralRuleRecord, SupervisorError> {
+        let normalized_expr =
+            validate_match_expr(match_expr).map_err(SupervisorError::InvalidRoutePattern)?;
+        let (ttl, decision) =
+            self.policy
+                .check_add_temp_route(actor, target_profile, ttl_minutes)?;
+
+        match decision {
+            PolicyDecision::Allow => {}
+            PolicyDecision::RequireApproval { reason } => {
+                let _ = self.store.append_audit(&AuditEntry {
+                    timestamp: Utc::now(),
+                    actor: actor.as_audit_string(),
+                    action: "add_rule".to_string(),
+                    target: format!("{normalized_expr}->{target_profile}"),
+                    approval_status: ApprovalStatus::Denied,
+                    result: format!("approval_required: {reason}"),
+                });
+                return Err(SupervisorError::ApprovalRequired(reason));
+            }
+            PolicyDecision::Deny { reason } => {
+                let _ = self.store.append_audit(&AuditEntry {
+                    timestamp: Utc::now(),
+                    actor: actor.as_audit_string(),
+                    action: "add_rule".to_string(),
+                    target: format!("{normalized_expr}->{target_profile}"),
+                    approval_status: ApprovalStatus::Denied,
+                    result: format!("denied: {reason}"),
+                });
+                return Err(SupervisorError::PolicyDenied(reason));
+            }
+        }
+
+        let now = Utc::now();
+        let record = EphemeralRuleRecord {
+            rule_id: format!("rule-{}", &Uuid::new_v4().simple().to_string()[..8]),
+            match_expr: normalized_expr,
+            target_profile: target_profile.to_string(),
+            created_by: actor.as_audit_string(),
+            created_at: now,
+            expires_at: now + chrono::Duration::minutes(i64::from(ttl.minutes())),
+        };
+
+        self.store.insert_ephemeral_rule(&record)?;
+        self.store.append_audit(&AuditEntry {
+            timestamp: now,
+            actor: actor.as_audit_string(),
+            action: "add_rule".to_string(),
+            target: format!("{}->{}", record.match_expr, record.target_profile),
+            approval_status: ApprovalStatus::Auto,
+            result: format!("created {} ({}m TTL)", record.rule_id, ttl.minutes()),
+        })?;
+
+        self.sync_router_rules().await;
+        Ok(record)
+    }
+
+    pub async fn remove_ephemeral_rule(
+        &self,
+        actor: &Actor,
+        rule_id: &str,
+    ) -> Result<String, SupervisorError> {
+        let deleted = self.store.delete_ephemeral_rule(rule_id)?;
+        if !deleted {
+            return Err(SupervisorError::UnknownRule(rule_id.to_string()));
+        }
+        self.store.append_audit(&AuditEntry {
+            timestamp: Utc::now(),
+            actor: actor.as_audit_string(),
+            action: "remove_rule".to_string(),
+            target: rule_id.to_string(),
+            approval_status: ApprovalStatus::Auto,
+            result: "deleted".to_string(),
+        })?;
+        self.sync_router_rules().await;
+        Ok(rule_id.to_string())
+    }
+
+    pub async fn router_status(&self) -> Result<RouterStatusSnapshot, SupervisorError> {
+        let active_rules = self.store.list_active_ephemeral_rules(Utc::now())?;
+        Ok(RouterStatusSnapshot {
+            engine: self.config.router.engine.clone(),
+            mixed_listen: self.config.router.mixed_listen.clone(),
+            pac_url: self.pac_url(),
+            control_api: self.config.router.control_api.clone(),
+            sing_box_running: self.router.is_running().await,
+            active_ephemeral_rules: active_rules.len(),
+        })
+    }
+
+    async fn sync_router_rules(&self) {
+        let active = self
+            .store
+            .list_active_ephemeral_rules(Utc::now())
+            .unwrap_or_default();
+        if let Ok(mut cache) = self.ephemeral_cache.write() {
+            *cache = active.clone();
+        }
+        if let Err(err) = self.router.reload(&active).await {
+            warn!(error = %err, "failed to hot-reload router after rule update");
+        }
+    }
+
+    pub async fn sweep_expired_rules_once(&self) -> Result<usize, StateError> {
+        let purged = self.store.purge_expired_ephemeral_rules(Utc::now())?;
+        if purged > 0 {
+            self.sync_router_rules().await;
+        }
+        Ok(purged)
     }
 
     pub async fn shutdown_all(&self) {
+        self.router.stop().await;
         for id in &self.profile_order {
             let _ = self.disconnect_profile(&Actor::Daemon, id).await;
         }
@@ -552,6 +735,52 @@ impl TunnelSupervisor {
                     }
                 }
             }
+            IpcMethod::ExplainRoute { target } => match self.explain_route(&target) {
+                Ok(explanation) => {
+                    IpcResponse::ok(req.id, IpcResult::RouteExplanation(explanation))
+                }
+                Err(err) => {
+                    let (code, fix) = err.code_and_fix();
+                    IpcResponse::err(req.id, code, err.to_string(), fix)
+                }
+            },
+            IpcMethod::ListRoutes => match self.list_routes() {
+                Ok(routes) => IpcResponse::ok(req.id, IpcResult::Routes(routes)),
+                Err(err) => {
+                    let (code, fix) = err.code_and_fix();
+                    IpcResponse::err(req.id, code, err.to_string(), fix)
+                }
+            },
+            IpcMethod::AddEphemeralRule {
+                match_expr,
+                target_profile,
+                ttl_minutes,
+            } => match self
+                .add_ephemeral_rule(&req.actor, &match_expr, &target_profile, ttl_minutes)
+                .await
+            {
+                Ok(rule) => IpcResponse::ok(req.id, IpcResult::EphemeralRule(rule)),
+                Err(err) => {
+                    let (code, fix) = err.code_and_fix();
+                    IpcResponse::err(req.id, code, err.to_string(), fix)
+                }
+            },
+            IpcMethod::RemoveEphemeralRule { rule_id } => {
+                match self.remove_ephemeral_rule(&req.actor, &rule_id).await {
+                    Ok(rule_id) => IpcResponse::ok(req.id, IpcResult::RemovedRule { rule_id }),
+                    Err(err) => {
+                        let (code, fix) = err.code_and_fix();
+                        IpcResponse::err(req.id, code, err.to_string(), fix)
+                    }
+                }
+            }
+            IpcMethod::RouterStatus => match self.router_status().await {
+                Ok(status) => IpcResponse::ok(req.id, IpcResult::RouterStatus(status)),
+                Err(err) => {
+                    let (code, fix) = err.code_and_fix();
+                    IpcResponse::err(req.id, code, err.to_string(), fix)
+                }
+            },
         }
     }
 }
@@ -689,5 +918,49 @@ mod tests {
                 && a.target == "work-forti"
                 && a.approval_status == ApprovalStatus::Denied
         }));
+    }
+
+    #[tokio::test]
+    async fn manages_ephemeral_rules_and_explains_routes_with_policy_and_ttl() {
+        let (sup, _) = build_mock_supervisor();
+        let mcp = Actor::Mcp("agent-test".to_string());
+
+        // Static route matches work-forti.
+        let before = sup.explain_route("api.corp.internal").unwrap();
+        assert_eq!(before.target_profile, "work-forti");
+
+        // MCP add_rule requires approval per config.example.toml.
+        let mcp_err = sup
+            .add_ephemeral_rule(&mcp, "*.corp.internal", "home-wg", 15)
+            .await
+            .unwrap_err();
+        assert!(matches!(mcp_err, SupervisorError::ApprovalRequired(_)));
+
+        // TTL > 60 min is rejected even for CLI.
+        let ttl_err = sup
+            .add_ephemeral_rule(&Actor::Cli, "*.corp.internal", "home-wg", 61)
+            .await
+            .unwrap_err();
+        assert!(matches!(ttl_err, SupervisorError::Policy(_)));
+
+        // CLI adds valid 15-minute override -> explain_route immediately switches to home-wg.
+        let rule = sup
+            .add_ephemeral_rule(&Actor::Cli, "*.corp.internal", "home-wg", 15)
+            .await
+            .unwrap();
+        let during = sup.explain_route("api.corp.internal").unwrap();
+        assert_eq!(during.target_profile, "home-wg");
+        assert_eq!(during.rule_ref.as_deref(), Some(rule.rule_id.as_str()));
+
+        let routes = sup.list_routes().unwrap();
+        assert_eq!(routes.ephemeral_rules.len(), 1);
+        assert_eq!(routes.static_routes.len(), 2);
+
+        // Removing the rule restores the static route.
+        sup.remove_ephemeral_rule(&Actor::Cli, &rule.rule_id)
+            .await
+            .unwrap();
+        let after = sup.explain_route("api.corp.internal").unwrap();
+        assert_eq!(after.target_profile, "work-forti");
     }
 }

@@ -12,6 +12,7 @@ use tracing::{info, warn};
 use tunway_core::config::Config;
 use tunway_core::ipc::{IpcRequest, IpcResponse};
 use tunway_core::state::StateStore;
+use tunway_router::pac::start_pac_server;
 
 use crate::supervisor::TunnelSupervisor;
 
@@ -54,7 +55,36 @@ pub async fn run_daemon(config: Config) -> Result<()> {
         let _ = shutdown_tx.send(true);
     });
 
-    run_ipc_server(supervisor, &socket_path, shutdown_rx).await
+    // Start optional sing-box router (gracefully skipped if binary is absent).
+    let initial_rules = supervisor
+        .ephemeral_rules_cache()
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    if let Err(err) = supervisor.router().start_if_available(&initial_rules).await {
+        warn!(error = %err, "could not start sing-box router");
+    }
+
+    // Start localhost-only dynamic proxy.pac HTTP server.
+    let pac_handle = match start_pac_server(
+        supervisor.config().clone(),
+        supervisor.ephemeral_rules_cache(),
+        shutdown_rx.clone(),
+    )
+    .await
+    {
+        Ok(handle) => Some(handle),
+        Err(err) => {
+            warn!(error = %err, "could not start PAC HTTP server");
+            None
+        }
+    };
+
+    let result = run_ipc_server(supervisor, &socket_path, shutdown_rx).await;
+    if let Some(handle) = pac_handle {
+        handle.abort();
+    }
+    result
 }
 
 /// Binds the `0600` Unix domain socket IPC server and drives background supervision loops.
@@ -110,7 +140,7 @@ pub async fn run_ipc_server(
                     bg_sup.run_healthchecks_once().await;
                 }
                 _ = ttl_tick.tick() => {
-                    if let Err(err) = bg_sup.sweep_expired_rules_once() {
+                    if let Err(err) = bg_sup.sweep_expired_rules_once().await {
                         warn!(error = %err, "ephemeral rule TTL sweep failed");
                     }
                 }

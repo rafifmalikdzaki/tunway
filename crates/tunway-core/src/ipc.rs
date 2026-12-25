@@ -2,9 +2,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::adapter::{ProxyEndpoint, TunnelStatus};
-use crate::config::{IsolationMode, ProfileType};
+use crate::config::{IsolationMode, ProfileType, RouteConfig};
 use crate::policy::Actor;
 use crate::redactor::LogEntry;
+use crate::route::RouteExplanation;
+use crate::state::EphemeralRuleRecord;
 
 pub const JSONRPC_VERSION: &str = "2.0";
 
@@ -32,10 +34,32 @@ impl IpcRequest {
 pub enum IpcMethod {
     Ping,
     ListProfiles,
-    ConnectProfile { profile_id: String },
-    DisconnectProfile { profile_id: String },
-    RestartProfile { profile_id: String },
-    GetRedactedLogs { profile_id: String, lines: usize },
+    ConnectProfile {
+        profile_id: String,
+    },
+    DisconnectProfile {
+        profile_id: String,
+    },
+    RestartProfile {
+        profile_id: String,
+    },
+    GetRedactedLogs {
+        profile_id: String,
+        lines: usize,
+    },
+    ExplainRoute {
+        target: String,
+    },
+    ListRoutes,
+    AddEphemeralRule {
+        match_expr: String,
+        target_profile: String,
+        ttl_minutes: u16,
+    },
+    RemoveEphemeralRule {
+        rule_id: String,
+    },
+    RouterStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +111,11 @@ pub enum IpcResult {
     Profiles(Vec<ProfileSnapshot>),
     Profile(ProfileSnapshot),
     Logs(LogsPayload),
+    RouteExplanation(RouteExplanation),
+    Routes(RoutesPayload),
+    EphemeralRule(EphemeralRuleRecord),
+    RemovedRule { rule_id: String },
+    RouterStatus(RouterStatusSnapshot),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +145,24 @@ pub struct ProfileSnapshot {
 pub struct LogsPayload {
     pub profile_id: String,
     pub entries: Vec<LogEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutesPayload {
+    pub default_outbound: String,
+    pub pac_url: String,
+    pub static_routes: Vec<RouteConfig>,
+    pub ephemeral_rules: Vec<EphemeralRuleRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RouterStatusSnapshot {
+    pub engine: String,
+    pub mixed_listen: String,
+    pub pac_url: String,
+    pub control_api: String,
+    pub sing_box_running: bool,
+    pub active_ephemeral_rules: usize,
 }
 
 #[cfg(test)]
