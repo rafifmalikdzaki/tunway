@@ -1,4 +1,4 @@
-.PHONY: setup doctor init check fmt fmt-check lint test test-integration dev gui-install gui-dev gui-build gui-check clean
+.PHONY: setup doctor init install check fmt fmt-check lint test test-integration dev gui-install gui-dev gui-build gui-check clean
 
 setup:
 	cargo check --workspace
@@ -10,6 +10,9 @@ doctor:
 
 init:
 	cargo run -p tunway-cli -- init
+
+install:
+	cargo install --path crates/tunway-cli --locked
 
 check:
 	cargo check --workspace --all-targets
