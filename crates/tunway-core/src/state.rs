@@ -344,6 +344,15 @@ impl StateStore {
         Ok(out)
     }
 
+    pub fn delete_ephemeral_rule(&self, rule_id: &str) -> Result<bool, StateError> {
+        let conn = self.conn.lock().expect("state store mutex poisoned");
+        let deleted = conn.execute(
+            "DELETE FROM ephemeral_rules WHERE rule_id = ?1",
+            params![rule_id],
+        )?;
+        Ok(deleted > 0)
+    }
+
     pub fn purge_expired_ephemeral_rules(&self, now: DateTime<Utc>) -> Result<usize, StateError> {
         let conn = self.conn.lock().expect("state store mutex poisoned");
         let deleted = conn.execute(
@@ -522,6 +531,9 @@ mod tests {
 
         assert_eq!(store.list_active_ephemeral_rules(now).unwrap().len(), 1);
         assert_eq!(store.purge_expired_ephemeral_rules(now).unwrap(), 1);
+        assert!(store.delete_ephemeral_rule("r-active").unwrap());
+        assert!(!store.delete_ephemeral_rule("r-active").unwrap());
+        assert!(store.list_active_ephemeral_rules(now).unwrap().is_empty());
 
         // Audit log.
         store

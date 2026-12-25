@@ -6,5 +6,6 @@ pub mod ipc;
 pub mod mock_adapter;
 pub mod policy;
 pub mod redactor;
+pub mod route;
 pub mod secret;
 pub mod state;
